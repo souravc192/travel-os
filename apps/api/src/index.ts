@@ -31,6 +31,9 @@ import policiesRoutes from './routes/policies.routes';
 import reimbursementsRoutes from './routes/reimbursements.routes';
 import feedbackRoutes from './routes/feedback.routes';
 import complaintsRoutes from './routes/complaints.routes';
+import vendorRoutes from './routes/vendors.routes';
+
+import { closeBrowser } from './scrapers';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -123,6 +126,7 @@ app.use('/api/v1/policies',        policiesRoutes);
 app.use('/api/v1/reimbursements',  reimbursementsRoutes);
 app.use('/api/v1/feedback',        feedbackRoutes);
 app.use('/api/v1/complaints',      complaintsRoutes);
+app.use('/api/v1/search',          vendorRoutes);
 
 // ─── Persistent uploads (Railway volume → STORAGE_LOCAL_DIR) ──
 app.use('/uploads', express.static(localUploadDir));
@@ -194,8 +198,9 @@ async function bootstrap() {
 bootstrap();
 
 // ─── Graceful Shutdown ────────────────────────────────────────
-process.on('SIGTERM', () => {
+process.on('SIGTERM', async () => {
   logger.info('SIGTERM received. Shutting down gracefully...');
+  await closeBrowser().catch(() => undefined); // release the scraper Chromium
   process.exit(0);
 });
 

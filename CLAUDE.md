@@ -1,4 +1,90 @@
-# Travel OS — Phase 5D: Feedback & Complaint (current)
+# Travel OS — Phase 6: Vendor Comparison Engine (current)
+
+## Phase 6 — what shipped
+
+### Stack note (important)
+The spec for this phase was written for Python/FastAPI + Supabase client +
+`playwright-stealth`. **This repo is Node/TypeScript/Express** (`apps/api`),
+so the engine was built natively in that stack — this is what actually
+satisfies the non-negotiable "plugs into the existing backend, zero downstream
+change to swap in a real API later" rule. Semantics, field names, endpoint
+contract, cache strategy, and the abstraction layers are all as specified;
+only the language changed. Node stealth = `playwright-extra` +
+`puppeteer-extra-plugin-stealth` (there is no JS `playwright-stealth`).
+
+### Architecture (the abstraction — never changes)
+```
+POST /api/v1/search/flights  (routes/vendors.routes.ts → controllers/vendors.controller.ts)
+      ↓
+VendorOrchestrator            (scrapers/orchestrator.ts — the single interface)
+      ↓
+BaseVendorConnector           (scrapers/base.ts — abstract class + VendorResult)
+      ↓                    ↓
+IxigoScraper           EaseMyTripScraper        (future: MMTApiConnector — just add to CONNECTORS[])
+```
+
+### Files (`apps/api/src/scrapers/`)
+- `base.ts` — `VendorResult` (camelCase to match repo convention),
+  `FlightSearchParams`, `CITY_CODES` (12 metros) + `resolveCityCode`,
+  `normaliseCabinClass`, abstract `BaseVendorConnector.searchFlights()`,
+  env-driven config (`SCRAPER_TIMEOUT_MS`, TTLs, UA, headless) + parse helpers.
+- `browser.ts` — shared Chromium (launched once), fresh isolated context per
+  scrape, stealth plugin loaded lazily/defensively (degrades to vanilla
+  Playwright if absent), `closeBrowser()` for graceful SIGTERM shutdown.
+- `cache.ts` — Postgres cache. Key = `SHA256(origin|destination|date|cabin)`.
+  TTL 60 min; a hit older than 45 min is served **and** flagged `isStale` so
+  the orchestrator kicks a background refresh. All failures degrade to a MISS.
+- `ixigo.ts` — **API-interception** scraper. Ixigo's results SPA calls a
+  Server-Sent-Events endpoint `GET /flights/v2/search/stream` (auth via
+  client-generated headers). We navigate the results deep-link, use
+  `page.route()` to fix the SPA's `children=undefined&infants=undefined` bug
+  in-flight (preserving auth → HTTP 200), then parse the SSE `data:` frames
+  (`parseStream` → `mapApiFlight`). DOM extraction (`extractFlights`) is the
+  fallback. Tune `mapApiFlight` field-probing against a real India-IP 200 body.
+- `easemytrip.ts` — **form-submission** scraper. Direct deep-link renders
+  "Oops! No flights found", so we drive the homepage widget: One-Way, fill
+  `#FromSector_show` / `#Editbox13_show` autocompletes, pick date in the
+  `#ddate`/`#dvcalendar` calendar, click `#divSearchFlight`, wait for the
+  FlightList page, then intercept a results JSON API (`parseApi`) or extract
+  DOM (`extractFlights`). Calendar + results selectors are the fragile spots.
+- Both scrapers: realistic UA, random 1–3s delays, per-nav timeouts.
+  **Never throw → return `[]`.**
+- `orchestrator.ts` — cache-first; on MISS runs every connector in parallel
+  (`Promise.all` over per-source hard timeouts = `asyncio.gather` equivalent),
+  merges, writes cache, computes `cheapest` + `recommended` (best score among
+  policy-compliant, else cheapest). `no_results` when both sources are dry.
+- `index.ts` — barrel; controllers import only `vendorOrchestrator`.
+
+### Endpoint
+`POST /api/v1/search/flights` (authenticated). Accepts snake_case (per spec)
+or camelCase body: `{ origin, destination, departure_date, cabin_class,
+adults, trip_id? }`. Returns `{ search_id, cached, options[], cheapest,
+recommended, vendors[], policy_max, fetched_at }`. `policy_max` comes from
+`FLIGHT_POLICY_MAX_INR` (seam left for the policy engine to override per trip).
+
+### Schema — `009_phase6_vendor_cache.sql`
+`vendor_price_cache`: `cache_key` UNIQUE, denormalised query fields,
+`options` JSONB (the merged `VendorResult[]`), `vendors[]`, `fetched_at`,
+`expires_at`. Registered in `migration-manifest.js`; `npm run migrate:phase6`.
+
+### Deps / ops
+- Added: `playwright`, `playwright-extra`, `puppeteer-extra-plugin-stealth`.
+- After install run **`npx playwright install chromium`** (Railway build
+  command now runs `npx playwright install --with-deps chromium`).
+- New env vars documented in `apps/api/.env.example` (all optional, defaulted).
+- Out of scope (per spec): hotels, trains, MMT, proxy rotation, CAPTCHA, FE.
+
+> **Scraper caveat**: Ixigo/EaseMyTrip have live bot defenses and frequently
+> reshuffle their DOM. Selectors live only in each scraper's `extractFlights()`
+> — when a site redesigns, that one method is the sole thing to revisit; the
+> orchestrator, cache, and contract are unaffected. Verified locally: helpers,
+> SHA256 keying, and a real stealth Chromium launch + in-page `evaluate`
+> round-trip all pass. Live end-to-end extraction depends on the sites' current
+> markup and is best validated against them directly.
+
+---
+
+# Travel OS — Phase 5D: Feedback & Complaint (superseded)
 
 ## Phase 5D — what shipped
 

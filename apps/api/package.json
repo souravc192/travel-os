@@ -16,6 +16,7 @@
     "migrate:phase5b": "node scripts/run-migration.js src/migrations/006_phase5b_multi_segment.sql",
     "migrate:phase5c": "node scripts/run-migration.js src/migrations/007_phase5c_reimbursement.sql",
     "migrate:phase5d": "node scripts/run-migration.js src/migrations/008_phase5d_feedback_complaint.sql",
+    "migrate:phase6": "node scripts/run-migration.js src/migrations/009_phase6_vendor_cache.sql",
     "migrate:all": "node scripts/run-all-migrations.js",
     "type-check": "tsc --noEmit"
   },
@@ -26,6 +27,7 @@
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
     "dotenv": "^16.4.1",
+    "exceljs": "^4.4.0",
     "express": "^4.18.2",
     "express-rate-limit": "^7.2.0",
     "express-validator": "^7.0.1",
@@ -34,9 +36,11 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "multer": "^1.4.5-lts.1",
-    "exceljs": "^4.4.0",
     "pdf-parse": "^1.1.1",
     "pg": "^8.11.3",
+    "playwright": "^1.61.1",
+    "playwright-extra": "^4.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
     "uuid": "^9.0.1",
     "winston": "^3.11.0",
     "winston-daily-rotate-file": "^4.7.1"
