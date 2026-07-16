@@ -51,4 +51,9 @@ module.exports = [
     probe:
       "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'feedback'",
   },
+  {
+    file: '009_phase6_vendor_cache.sql',
+    probe:
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'vendor_price_cache'",
+  },
 ];
